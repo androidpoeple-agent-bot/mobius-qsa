@@ -1,0 +1,24 @@
+run_id: phase1-qwen4-qsa-smoke-v1
+phase: phase1_diagnosis
+variant: qwen4_35b_a3b_qsa_probe
+kaggle_slug: tinacherry/mobius-qsa-phase1-diag
+title: "Mobius-QSA Phase 1: Qwen4-35B-A3B Indexer Poisoning Diagnosis"
+entrypoint: mobius_qsa.probes.qwen4_diag
+is_private: true
+enable_gpu: true
+machine_shape: "NvidiaTeslaT4"
+enable_internet: true
+seed: 42
+params:
+  backend: "llama_cpp_gguf"
+  model_id: "Qwen/Qwen4-35B-A3B"
+  gguf_repo: "unsloth/Qwen4-35B-A3B-GGUF"
+  llama_cpp_release: "b13171"
+  offload_ngram_to_host: true
+  ctx_size: 8192
+  num_samples: 4
+  num_variables: 6
+  num_flips: 3
+  short_distractors_per_step: 6
+  long_distractors_per_step: 45
+  run_oracle_suppression: true
