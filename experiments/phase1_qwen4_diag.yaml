@@ -2,7 +2,7 @@ run_id: phase1-qwen4-qsa-diag-v1
 phase: phase1_diagnosis
 variant: qwen4_35b_a3b_qsa_probe
 kaggle_slug: tinacherry/mobius-qsa-phase1-diag
-title: "Mobius-QSA Phase 1: Qwen4-35B-A3B Indexer Poisoning Diagnosis"
+title: "mobius-qsa-phase1-diag"
 entrypoint: mobius_qsa.probes.qwen4_diag
 is_private: true
 enable_gpu: true

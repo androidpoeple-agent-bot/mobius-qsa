@@ -66,4 +66,9 @@ def test_kaggle_dispatch_dry_run(tmp_path: Path) -> None:
     assert meta["id"] == "tinacherry/mobius-qsa-phase1-diag"
     assert meta["enable_gpu"] is True
     assert manifest["run_id"] == "phase1-qwen4-qsa-diag-v1"
+    assert meta["machine_shape"] == "NvidiaTeslaT4"
+    runner_src = (bundle / "run_kernel.py").read_text(encoding="utf-8")
+    ns: dict[str, object] = {}
+    exec(compile(runner_src, "run_kernel.py", "exec"), ns)
+    assert isinstance(ns["MANIFEST"], dict)
     assert (bundle / "run_kernel.py").is_file()
