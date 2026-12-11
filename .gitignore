@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Secrets & Credentials (NEVER commit)
+.env
+.env.*
+kaggle.json
+access_token
+access_token_cache.json
+credentials.json
+*.pem
+*.key
+
+# Large ML Artifacts (weights, checkpoints, datasets, caches)
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+*.ckpt
+*.onnx
+*.tar.zst
+*.parquet
+data/cache/
+.kaggle_build/
+results/raw/
+logs/

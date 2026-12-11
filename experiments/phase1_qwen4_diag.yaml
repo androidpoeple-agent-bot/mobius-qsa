@@ -1,0 +1,19 @@
+run_id: phase1-qwen4-qsa-diag-v1
+phase: phase1_diagnosis
+variant: qwen4_35b_a3b_qsa_probe
+kaggle_slug: tinacherry/mobius-qsa-phase1-diag
+title: "Mobius-QSA Phase 1: Qwen4-35B-A3B Indexer Poisoning Diagnosis"
+entrypoint: mobius_qsa.probes.qwen4_diag
+is_private: true
+enable_gpu: true
+enable_internet: true
+seed: 42
+params:
+  model_id: "Qwen/Qwen4-35B-A3B"
+  quantization: "4bit-offload"
+  offload_ngram_to_host: true
+  num_samples: 64
+  num_variables: 6
+  num_flips: 3
+  distractors_per_step: 40
+  run_oracle_suppression: true

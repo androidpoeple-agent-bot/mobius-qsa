@@ -1,0 +1,28 @@
+run_id: phase2-hybrid-ablation-v1
+phase: phase2_ablation
+variant: mobius_qsa
+kaggle_slug: tinacherry/mobius-qsa-phase2-ablation
+title: "Mobius-QSA Phase 2: 3:1 Hybrid Controlled Ablation"
+entrypoint: mobius_qsa.train.ablation_runner
+is_private: true
+enable_gpu: true
+enable_internet: true
+seed: 42
+params:
+  variants:
+    - baseline
+    - global_flip
+    - mobius_qsa
+    - forgetting_indexer
+  num_blocks: 2
+  linear_layers_per_block: 3
+  sparse_layers_per_block: 1
+  d_model: 512
+  num_heads: 8
+  num_kv_heads: 2
+  head_dim: 64
+  qk_norm: true
+  gate_init_bias: -4.0
+  num_topic_slots: 8
+  train_steps: 4000
+  eval_samples: 256
