@@ -1,0 +1,39 @@
+run_id: phase2-tpu-v5e-smoke-v1
+phase: phase2_ablation
+variant: all_4_variants
+kaggle_slug: tinacherry/mobius-qsa-phase2-tpu
+title: "mobius-qsa-phase2-tpu"
+entrypoint: mobius_qsa.train.jax_tpu_runner
+is_private: true
+enable_gpu: false
+enable_tpu: true
+machine_shape: "TpuV5E8"
+enable_internet: true
+seed: 42
+params:
+  variants:
+    - baseline
+    - global_flip
+    - mobius_qsa
+    - forgetting_indexer
+  num_blocks: 2
+  linear_layers_per_block: 3
+  sparse_layers_per_block: 1
+  d_model: 256
+  num_heads: 8
+  num_kv_heads: 2
+  head_dim: 32
+  qsa_block_size: 4
+  qsa_topk_blocks: 32
+  qk_norm: true
+  gate_init_bias: -4.0
+  num_topic_slots: 8
+  train_samples: 256
+  eval_samples: 64
+  num_variables: 6
+  num_flips: 3
+  distractors_per_step: 16
+  batch_size: 16
+  learning_rate: 0.0004
+  answer_loss_weight: 4.0
+  train_steps: 200
