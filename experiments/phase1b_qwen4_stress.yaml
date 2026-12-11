@@ -1,0 +1,30 @@
+run_id: phase1b-qwen4-qsa-stress-v1
+phase: phase1_diagnosis
+variant: qwen4_35b_a3b_qsa_adversarial_stress
+kaggle_slug: tinacherry/mobius-qsa-phase1-stress
+title: "mobius-qsa-phase1-stress"
+entrypoint: mobius_qsa.probes.qwen4_diag
+is_private: true
+enable_gpu: true
+machine_shape: "NvidiaTeslaT4"
+enable_internet: true
+seed: 42
+params:
+  backend: "llama_cpp_gguf"
+  stress_mode: "adversarial_long"
+  model_id: "Qwen/Qwen4-35B-A3B"
+  gguf_repo: "unsloth/Qwen4-35B-A3B-GGUF"
+  llama_cpp_release: "b13171"
+  offload_ngram_to_host: true
+  ctx_size: 24576
+  num_samples: 8
+  adv_regimes:
+    - name: "adv_8k"
+      stale_reinforcements: 6
+      mid_distractors: 120
+      tail_distractors: 260
+    - name: "adv_16k"
+      stale_reinforcements: 10
+      mid_distractors: 240
+      tail_distractors: 560
+  run_oracle_suppression: true
