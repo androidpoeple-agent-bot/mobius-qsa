@@ -9,11 +9,15 @@ enable_gpu: true
 enable_internet: true
 seed: 42
 params:
+  backend: "llama_cpp_gguf"
   model_id: "Qwen/Qwen4-35B-A3B"
-  quantization: "4bit-offload"
+  gguf_repo: "unsloth/Qwen4-35B-A3B-GGUF"
+  llama_cpp_release: "b13171"
   offload_ngram_to_host: true
-  num_samples: 64
+  ctx_size: 8192
+  num_samples: 24
   num_variables: 6
   num_flips: 3
-  distractors_per_step: 40
+  short_distractors_per_step: 6
+  long_distractors_per_step: 45
   run_oracle_suppression: true

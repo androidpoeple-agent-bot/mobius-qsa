@@ -15,6 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = ROOT / ".kaggle_build"
 LEDGER_DIR = ROOT / "results" / "ledger"
+DEFAULT_REPO_URL = "https://github.com/androidpoeple-agent-bot/mobius-qsa.git"
 
 
 def current_git_sha(root: Path) -> str:
@@ -83,6 +84,7 @@ def build_kernel_bundle(config_path: Path, output_dir: Path) -> Path:
         "config_hash": cfg_hash,
         "seed": int(cfg.get("seed", 42)),
         "entrypoint": cfg["entrypoint"],
+        "repo_url": str(cfg.get("repo_url", DEFAULT_REPO_URL)),
         "params": cfg.get("params", {}),
     }
     (bundle_dir / "dispatch_manifest.json").write_text(
@@ -90,19 +92,60 @@ def build_kernel_bundle(config_path: Path, output_dir: Path) -> Path:
         encoding="utf-8",
     )
 
-    runner_code = f'''"""Auto-generated Kaggle runner bound to commit {sha}."""
+    runner_code = f'''"""Auto-generated Kaggle GPU runner bound to commit {sha}."""
+from __future__ import annotations
+
 import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 MANIFEST = {json.dumps(manifest, indent=2, ensure_ascii=False)}
 
-if __name__ == "__main__":
-    print("Mobius-QSA Kaggle Runner initialized:")
-    print(json.dumps(MANIFEST, indent=2, ensure_ascii=False))
-    Path("dispatch_manifest.json").write_text(
+
+def run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
+    print(f"$ {{' '.join(cmd)}}", flush=True)
+    subprocess.run(cmd, cwd=cwd, env=env, check=True)
+
+
+def main() -> int:
+    work_root = Path("/kaggle/working") if Path("/kaggle/working").exists() else Path.cwd()
+    manifest_path = work_root / "dispatch_manifest.json"
+    manifest_path.write_text(
         json.dumps(MANIFEST, indent=2, ensure_ascii=False) + "\\n",
         encoding="utf-8",
     )
+
+    repo_dir = Path("/tmp/mobius-qsa-repo")
+    if repo_dir.exists():
+        shutil.rmtree(repo_dir)
+    run(["git", "clone", MANIFEST["repo_url"], str(repo_dir)])
+    run(["git", "checkout", MANIFEST["commit_sha"]], cwd=repo_dir)
+
+    run([sys.executable, "-m", "pip", "install", "--quiet", "huggingface_hub", "pyyaml"])
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{{repo_dir / 'src'}}:{{repo_dir}}"
+    run(
+        [
+            sys.executable,
+            "-m",
+            MANIFEST["entrypoint"],
+            "--manifest",
+            str(manifest_path),
+            "--output-dir",
+            str(work_root),
+        ],
+        cwd=repo_dir,
+        env=env,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 '''
     (bundle_dir / "run_kernel.py").write_text(runner_code, encoding="utf-8")
     return bundle_dir
