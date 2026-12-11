@@ -99,3 +99,18 @@ def test_torch_3to1_hybrid_physics_preflight() -> None:
     assert set(results.keys()) == {"baseline", "global_flip", "mobius_qsa", "forgetting_indexer"}
     for metrics in results.values():
         assert metrics["max_causal_diff"] < 1e-5
+
+
+def test_phase2_tpu_v5e_kaggle_bundle(tmp_path: Path) -> None:
+    cfg_path = ROOT / "experiments" / "phase2_tpu_v5e_smoke.yaml"
+    bundle = kaggle_dispatch.build_kernel_bundle(cfg_path, tmp_path)
+    meta = json.loads((bundle / "kernel-metadata.json").read_text(encoding="utf-8"))
+    assert meta["id"] == "tinacherry/mobius-qsa-phase2-tpu"
+    assert meta["title"] == "mobius-qsa-phase2-tpu"
+    assert meta["enable_gpu"] is False
+    assert meta["enable_tpu"] is True
+    assert meta["machine_shape"] == "TpuV5E8"
+    runner_src = (bundle / "run_kernel.py").read_text(encoding="utf-8")
+    ns: dict[str, object] = {}
+    exec(compile(runner_src, "run_kernel.py", "exec"), ns)
+    assert isinstance(ns["MANIFEST"], dict)
