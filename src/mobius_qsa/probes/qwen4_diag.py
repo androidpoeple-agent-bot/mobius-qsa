@@ -234,12 +234,96 @@ def _download_and_extract_tar_gz(url: str, dest_dir: Path) -> None:
     archive.unlink(missing_ok=True)
 
 
-def _ensure_llama_server(release_tag: str, work_dir: Path) -> tuple[Path, Path]:
-    """Download prebuilt llama.cpp Ubuntu CUDA 12.8 server + cudart binaries."""
+def _has_cuda_device_output(output: str) -> bool:
+    """Return True if `llama-server --list-devices` reports at least one CUDA device."""
+    return bool(re.search(r"\bCUDA\d+\b", output))
+
+
+def _check_cuda_devices(server_bin: Path, lib_dir: Path) -> bool:
+    """Probe llama-server --list-devices and log detected accelerator backends."""
+    env = os.environ.copy()
+    existing_ld = env.get("LD_LIBRARY_PATH", "")
+    env["LD_LIBRARY_PATH"] = f"{lib_dir}:{existing_ld}" if existing_ld else str(lib_dir)
+    proc = subprocess.run(
+        [str(server_bin), "--list-devices"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    combined = (proc.stdout + "\n" + proc.stderr).strip()
+    print(f"[Phase 1] llama-server --list-devices:\n{combined}", flush=True)
+    return _has_cuda_device_output(combined)
+
+
+def _build_llama_server_cuda(release_tag: str, work_dir: Path) -> tuple[Path, Path]:
+    """Compile llama-server against the host CUDA toolkit targeting T4 (sm_75)."""
+    src_dir = work_dir / "llama_src"
+    build_dir = src_dir / "build"
+    if src_dir.exists():
+        shutil.rmtree(src_dir)
+    print(
+        f"[Phase 1] Prebuilt CUDA 12.8 binary did not expose CUDA devices; "
+        f"building llama-server {release_tag} natively for sm_75...",
+        flush=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "--depth",
+            "1",
+            "--branch",
+            release_tag,
+            "https://github.com/ggml-org/llama.cpp.git",
+            str(src_dir),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "cmake",
+            "-S",
+            str(src_dir),
+            "-B",
+            str(build_dir),
+            "-DGGML_CUDA=ON",
+            "-DCMAKE_CUDA_ARCHITECTURES=75",
+            "-DLLAMA_BUILD_TESTS=OFF",
+            "-DLLAMA_BUILD_EXAMPLES=OFF",
+            "-DLLAMA_BUILD_SERVER=ON",
+            "-DCMAKE_BUILD_TYPE=Release",
+        ],
+        check=True,
+    )
+    jobs = str(max(2, os.cpu_count() or 4))
+    subprocess.run(
+        ["cmake", "--build", str(build_dir), "--target", "llama-server", "-j", jobs],
+        check=True,
+    )
+    found = list(build_dir.rglob("llama-server"))
+    if not found:
+        raise RuntimeError("llama-server binary not found after native CUDA build")
+    server_bin = found[0]
+    server_bin.chmod(0o755)
+    lib_dir = build_dir / "bin" if (build_dir / "bin").is_dir() else server_bin.parent
+    _check_cuda_devices(server_bin, lib_dir)
+    return server_bin, lib_dir
+
+
+def _ensure_llama_server(
+    release_tag: str,
+    work_dir: Path,
+    *,
+    expect_cuda: bool = True,
+) -> tuple[Path, Path]:
+    """Download prebuilt llama.cpp CUDA binary, falling back to native sm_75 CUDA build."""
     bin_root = work_dir / "llama_bin"
     existing = list(bin_root.rglob("llama-server"))
     if existing:
-        return existing[0], existing[0].parent
+        server_bin = existing[0]
+        if not expect_cuda or _check_cuda_devices(server_bin, server_bin.parent):
+            return server_bin, server_bin.parent
 
     base = f"https://github.com/ggml-org/llama.cpp/releases/download/{release_tag}"
     _download_and_extract_tar_gz(
@@ -255,6 +339,8 @@ def _ensure_llama_server(release_tag: str, work_dir: Path) -> tuple[Path, Path]:
         raise RuntimeError(f"llama-server binary not found after extracting {release_tag}")
     server_bin = found[0]
     server_bin.chmod(0o755)
+    if expect_cuda and not _check_cuda_devices(server_bin, server_bin.parent):
+        return _build_llama_server_cuda(release_tag, work_dir)
     return server_bin, server_bin.parent
 
 
@@ -299,7 +385,7 @@ def _query_completion(base_url: str, prompt: str, max_tokens: int = 16) -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with urllib.request.urlopen(req, timeout=600) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return str(data.get("content", "")).strip()
 
@@ -327,7 +413,7 @@ def run_llama_cpp_qwen4_probe(
     release_tag = str(params.get("llama_cpp_release", DEFAULT_LLAMA_RELEASE))
 
     print(f"[Phase 1] Hardware: {hw_desc} | Selected GGUF quant: {quant}", flush=True)
-    server_bin, lib_dir = _ensure_llama_server(release_tag, work_dir)
+    server_bin, lib_dir = _ensure_llama_server(release_tag, work_dir, expect_cuda=total_vram > 0.0)
     model_shard1 = _download_qwen4_gguf(repo_id, quant, work_dir / "qwen4_gguf")
 
     ctx_size = int(params.get("ctx_size", 8192))
@@ -354,8 +440,13 @@ def run_llama_cpp_qwen4_probe(
         "layer",
         "-ot",
         "per_layer_token_embd=CPU",
+        "-np",
+        "1",
+        "-fa",
+        "on",
         "--reasoning-budget",
         "0",
+        "--no-reasoning-preserve",
     ]
     print(f"[Phase 1] Launching llama-server: {' '.join(cmd)}", flush=True)
     log_path = output_dir / "llama_server.log"
@@ -439,6 +530,14 @@ def run_llama_cpp_qwen4_probe(
                     raw_sum.stale_poison_rate - oracle_sum.stale_poison_rate, 4
                 ),
             }
+            (output_dir / "phase1_partial_metrics.json").write_text(
+                json.dumps(metrics, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            (output_dir / "phase1_predictions.jsonl").write_text(
+                "\n".join(json.dumps(r, ensure_ascii=False) for r in detailed_records) + "\n",
+                encoding="utf-8",
+            )
     finally:
         proc.terminate()
         try:

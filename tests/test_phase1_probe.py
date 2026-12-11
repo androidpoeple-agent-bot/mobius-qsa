@@ -6,6 +6,7 @@ from pathlib import Path
 
 from eval.premise_negation import generate_premise_negation_dataset
 from mobius_qsa.probes.qwen4_diag import (
+    _has_cuda_device_output,
     align_stale_blocks,
     main,
     oracle_redact_stale_spans,
@@ -55,3 +56,8 @@ def test_select_gguf_quant_hardware_tiers() -> None:
     assert select_gguf_quant(30.0) == "UD-IQ4_XS"
     assert select_gguf_quant(16.0) == "UD-IQ2_XXS"
     assert select_gguf_quant(16.0, override="UD-IQ3_XXS") == "UD-IQ3_XXS"
+
+
+def test_has_cuda_device_output_detection() -> None:
+    assert _has_cuda_device_output("Available devices:\n  CUDA0: Tesla T4\n  CUDA1: Tesla T4")
+    assert not _has_cuda_device_output("Available devices:\n  CPU: x86_64")
