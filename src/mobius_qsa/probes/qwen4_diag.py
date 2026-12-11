@@ -350,6 +350,8 @@ def run_llama_cpp_qwen4_probe(
         str(ctx_size),
         "-ngl",
         "99",
+        "--split-mode",
+        "layer",
         "-ot",
         "per_layer_token_embd=CPU",
         "--reasoning-budget",

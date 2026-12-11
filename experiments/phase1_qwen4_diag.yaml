@@ -6,6 +6,7 @@ title: "Mobius-QSA Phase 1: Qwen4-35B-A3B Indexer Poisoning Diagnosis"
 entrypoint: mobius_qsa.probes.qwen4_diag
 is_private: true
 enable_gpu: true
+machine_shape: "NvidiaTeslaT4"
 enable_internet: true
 seed: 42
 params:

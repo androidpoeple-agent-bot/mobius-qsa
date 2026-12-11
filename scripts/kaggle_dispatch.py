@@ -64,6 +64,7 @@ def build_kernel_bundle(config_path: Path, output_dir: Path) -> Path:
         "kernel_type": "script",
         "is_private": bool(cfg.get("is_private", True)),
         "enable_gpu": bool(cfg.get("enable_gpu", True)),
+        "machine_shape": str(cfg.get("machine_shape", "NvidiaTeslaT4")),
         "enable_tpu": bool(cfg.get("enable_tpu", False)),
         "enable_internet": bool(cfg.get("enable_internet", True)),
         "dataset_sources": list(cfg.get("dataset_sources", [])),
