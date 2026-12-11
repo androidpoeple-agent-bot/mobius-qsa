@@ -1,0 +1,38 @@
+run_id: phase2-hybrid-smoke-v1
+phase: phase2_ablation
+variant: all_4_variants
+kaggle_slug: tinacherry/mobius-qsa-phase2-ablation
+title: "mobius-qsa-phase2-ablation"
+entrypoint: mobius_qsa.train.ablation_runner
+is_private: true
+enable_gpu: true
+machine_shape: "NvidiaTeslaT4"
+enable_internet: true
+seed: 42
+params:
+  variants:
+    - baseline
+    - global_flip
+    - mobius_qsa
+    - forgetting_indexer
+  num_blocks: 1
+  linear_layers_per_block: 3
+  sparse_layers_per_block: 1
+  d_model: 128
+  num_heads: 4
+  num_kv_heads: 2
+  head_dim: 32
+  qsa_block_size: 4
+  qsa_topk_blocks: 16
+  qk_norm: true
+  gate_init_bias: -4.0
+  num_topic_slots: 4
+  train_samples: 64
+  eval_samples: 16
+  num_variables: 4
+  num_flips: 2
+  distractors_per_step: 12
+  batch_size: 8
+  learning_rate: 0.0005
+  answer_loss_weight: 4.0
+  train_steps: 80
