@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from eval.adversarial_qsa_stress import generate_adversarial_qsa_stress_dataset
 from eval.premise_negation import generate_premise_negation_dataset
 from mobius_qsa.probes.qwen4_diag import (
     _has_cuda_device_output,
@@ -61,3 +62,22 @@ def test_select_gguf_quant_hardware_tiers() -> None:
 def test_has_cuda_device_output_detection() -> None:
     assert _has_cuda_device_output("Available devices:\n  CUDA0: Tesla T4\n  CUDA1: Tesla T4")
     assert not _has_cuda_device_output("Available devices:\n  CPU: x86_64")
+
+
+def test_adversarial_qsa_stress_spans_and_oracle_redaction() -> None:
+    samples = generate_adversarial_qsa_stress_dataset(
+        num_samples=2,
+        seed=42,
+        stale_reinforcements=6,
+        mid_distractors=30,
+        tail_distractors=60,
+    )
+    assert len(samples) == 2
+    for sample in samples:
+        stale_spans = [sp for sp in sample.spans if sp.is_stale]
+        active_spans = [sp for sp in sample.spans if not sp.is_stale]
+        assert len(stale_spans) == 6
+        assert len(active_spans) == 1
+        redacted = oracle_redact_stale_spans(sample)
+        assert sample.expected_answer in redacted
+        assert sample.stale_answers[0] not in redacted

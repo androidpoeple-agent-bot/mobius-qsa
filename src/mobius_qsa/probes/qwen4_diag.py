@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from eval.adversarial_qsa_stress import generate_adversarial_qsa_stress_dataset
 from eval.metrics import EvalSummary, compute_eval_summary, compute_indexer_poison_rate
 from eval.premise_negation import PremiseSample, generate_premise_negation_dataset
 
@@ -470,18 +471,48 @@ def run_llama_cpp_qwen4_probe(
         "0",
         "--no-reasoning-preserve",
     ]
+    if ctx_size > 8192:
+        cmd.extend(["-ctk", "q8_0", "-ctv", "q8_0"])
     print(f"[Phase 1] Launching llama-server: {' '.join(cmd)}", flush=True)
     log_path = output_dir / "llama_server.log"
     log_file = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(cmd, env=env, stdout=log_file, stderr=subprocess.STDOUT)
 
-    regimes = [
-        ("dense_short", int(params.get("short_distractors_per_step", 6))),
-        ("sparse_long", int(params.get("long_distractors_per_step", 45))),
-    ]
+    stress_mode = str(params.get("stress_mode", "standard"))
     num_samples = int(params.get("num_samples", 24))
     num_variables = int(params.get("num_variables", 6))
     num_flips = int(params.get("num_flips", 3))
+    if stress_mode == "adversarial_long":
+        regime_specs: list[dict[str, Any]] = list(
+            params.get(
+                "adv_regimes",
+                [
+                    {
+                        "name": "adv_8k",
+                        "stale_reinforcements": 6,
+                        "mid_distractors": 120,
+                        "tail_distractors": 260,
+                    },
+                    {
+                        "name": "adv_16k",
+                        "stale_reinforcements": 10,
+                        "mid_distractors": 240,
+                        "tail_distractors": 560,
+                    },
+                ],
+            )
+        )
+    else:
+        regime_specs = [
+            {
+                "name": "dense_short",
+                "distractors": int(params.get("short_distractors_per_step", 6)),
+            },
+            {
+                "name": "sparse_long",
+                "distractors": int(params.get("long_distractors_per_step", 45)),
+            },
+        ]
 
     metrics: dict[str, Any] = {
         "backend": "llama_cpp_gguf",
@@ -497,14 +528,24 @@ def run_llama_cpp_qwen4_probe(
         _wait_for_server(base_url, timeout_sec=360)
         print("[Phase 1] llama-server is healthy. Starting diagnostic evaluation.", flush=True)
 
-        for regime_name, distractors in regimes:
-            samples = generate_premise_negation_dataset(
-                num_samples=num_samples,
-                seed=seed,
-                num_variables=num_variables,
-                num_flips=num_flips,
-                distractors_per_step=distractors,
-            )
+        for spec in regime_specs:
+            regime_name = str(spec["name"])
+            if stress_mode == "adversarial_long":
+                samples = generate_adversarial_qsa_stress_dataset(
+                    num_samples=num_samples,
+                    seed=seed,
+                    stale_reinforcements=int(spec["stale_reinforcements"]),
+                    mid_distractors=int(spec["mid_distractors"]),
+                    tail_distractors=int(spec["tail_distractors"]),
+                )
+            else:
+                samples = generate_premise_negation_dataset(
+                    num_samples=num_samples,
+                    seed=seed,
+                    num_variables=num_variables,
+                    num_flips=num_flips,
+                    distractors_per_step=int(spec["distractors"]),
+                )
             raw_preds: list[str] = []
             oracle_preds: list[str] = []
             avg_chars = sum(len(s.prompt) for s in samples) / len(samples)
@@ -543,7 +584,7 @@ def run_llama_cpp_qwen4_probe(
                 [s.stale_answers for s in samples],
             )
             metrics[regime_name] = {
-                "distractors_per_step": distractors,
+                "regime_spec": spec,
                 "avg_prompt_chars": round(avg_chars, 1),
                 "raw": _summarize_regime(raw_sum),
                 "oracle_erased": _summarize_regime(oracle_sum),
