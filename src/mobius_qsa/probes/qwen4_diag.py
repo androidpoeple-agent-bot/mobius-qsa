@@ -239,11 +239,18 @@ def _has_cuda_device_output(output: str) -> bool:
     return bool(re.search(r"\bCUDA\d+\b", output))
 
 
-def _check_cuda_devices(server_bin: Path, lib_dir: Path) -> bool:
+def _collect_so_dirs(root: Path) -> str:
+    """Collect all directories under `root` containing shared libraries for LD_LIBRARY_PATH."""
+    dirs = {str(p.parent) for p in root.rglob("*.so*")}
+    dirs.add(str(root))
+    return ":".join(sorted(dirs))
+
+
+def _check_cuda_devices(server_bin: Path, lib_path: str) -> bool:
     """Probe llama-server --list-devices and log detected accelerator backends."""
     env = os.environ.copy()
     existing_ld = env.get("LD_LIBRARY_PATH", "")
-    env["LD_LIBRARY_PATH"] = f"{lib_dir}:{existing_ld}" if existing_ld else str(lib_dir)
+    env["LD_LIBRARY_PATH"] = f"{lib_path}:{existing_ld}" if existing_ld else lib_path
     proc = subprocess.run(
         [str(server_bin), "--list-devices"],
         env=env,
@@ -252,11 +259,11 @@ def _check_cuda_devices(server_bin: Path, lib_dir: Path) -> bool:
         check=False,
     )
     combined = (proc.stdout + "\n" + proc.stderr).strip()
-    print(f"[Phase 1] llama-server --list-devices:\n{combined}", flush=True)
+    print(f"[Phase 1] llama-server --list-devices (rc={proc.returncode}):\n{combined}", flush=True)
     return _has_cuda_device_output(combined)
 
 
-def _build_llama_server_cuda(release_tag: str, work_dir: Path) -> tuple[Path, Path]:
+def _build_llama_server_cuda(release_tag: str, work_dir: Path) -> tuple[Path, str]:
     """Compile llama-server against the host CUDA toolkit targeting T4 (sm_75)."""
     src_dir = work_dir / "llama_src"
     build_dir = src_dir / "build"
@@ -280,25 +287,38 @@ def _build_llama_server_cuda(release_tag: str, work_dir: Path) -> tuple[Path, Pa
         ],
         check=True,
     )
-    subprocess.run(
-        [
-            "cmake",
-            "-S",
-            str(src_dir),
-            "-B",
-            str(build_dir),
-            "-DGGML_CUDA=ON",
-            "-DCMAKE_CUDA_ARCHITECTURES=75",
-            "-DLLAMA_BUILD_TESTS=OFF",
-            "-DLLAMA_BUILD_EXAMPLES=OFF",
-            "-DLLAMA_BUILD_SERVER=ON",
-            "-DCMAKE_BUILD_TYPE=Release",
-        ],
-        check=True,
-    )
+    env = os.environ.copy()
+    cuda_bin = Path("/usr/local/cuda/bin")
+    if cuda_bin.is_dir():
+        env["PATH"] = f"{cuda_bin}:{env.get('PATH', '')}"
+    cmake_cmd = [
+        "cmake",
+        "-S",
+        str(src_dir),
+        "-B",
+        str(build_dir),
+        "-DGGML_CUDA=ON",
+        "-DCMAKE_CUDA_ARCHITECTURES=75",
+        "-DLLAMA_CURL=OFF",
+        "-DLLAMA_OPENSSL=OFF",
+        "-DLLAMA_BUILD_TESTS=OFF",
+        "-DLLAMA_BUILD_EXAMPLES=OFF",
+        "-DLLAMA_BUILD_SERVER=ON",
+        "-DCMAKE_BUILD_TYPE=Release",
+    ]
+    nvcc = cuda_bin / "nvcc"
+    if nvcc.is_file():
+        cmake_cmd.append(f"-DCMAKE_CUDA_COMPILER={nvcc}")
+    cfg_proc = subprocess.run(cmake_cmd, env=env, capture_output=True, text=True, check=False)
+    if cfg_proc.returncode != 0:
+        print(
+            f"[Phase 1] CMake configure failed:\n{cfg_proc.stdout}\n{cfg_proc.stderr}", flush=True
+        )
+        cfg_proc.check_returncode()
     jobs = str(max(2, os.cpu_count() or 4))
     subprocess.run(
         ["cmake", "--build", str(build_dir), "--target", "llama-server", "-j", jobs],
+        env=env,
         check=True,
     )
     found = list(build_dir.rglob("llama-server"))
@@ -306,9 +326,9 @@ def _build_llama_server_cuda(release_tag: str, work_dir: Path) -> tuple[Path, Pa
         raise RuntimeError("llama-server binary not found after native CUDA build")
     server_bin = found[0]
     server_bin.chmod(0o755)
-    lib_dir = build_dir / "bin" if (build_dir / "bin").is_dir() else server_bin.parent
-    _check_cuda_devices(server_bin, lib_dir)
-    return server_bin, lib_dir
+    lib_path = _collect_so_dirs(build_dir)
+    _check_cuda_devices(server_bin, lib_path)
+    return server_bin, lib_path
 
 
 def _ensure_llama_server(
@@ -316,14 +336,15 @@ def _ensure_llama_server(
     work_dir: Path,
     *,
     expect_cuda: bool = True,
-) -> tuple[Path, Path]:
+) -> tuple[Path, str]:
     """Download prebuilt llama.cpp CUDA binary, falling back to native sm_75 CUDA build."""
     bin_root = work_dir / "llama_bin"
     existing = list(bin_root.rglob("llama-server"))
     if existing:
         server_bin = existing[0]
-        if not expect_cuda or _check_cuda_devices(server_bin, server_bin.parent):
-            return server_bin, server_bin.parent
+        lib_path = _collect_so_dirs(bin_root)
+        if not expect_cuda or _check_cuda_devices(server_bin, lib_path):
+            return server_bin, lib_path
 
     base = f"https://github.com/ggml-org/llama.cpp/releases/download/{release_tag}"
     _download_and_extract_tar_gz(
@@ -339,9 +360,10 @@ def _ensure_llama_server(
         raise RuntimeError(f"llama-server binary not found after extracting {release_tag}")
     server_bin = found[0]
     server_bin.chmod(0o755)
-    if expect_cuda and not _check_cuda_devices(server_bin, server_bin.parent):
+    lib_path = _collect_so_dirs(bin_root)
+    if expect_cuda and not _check_cuda_devices(server_bin, lib_path):
         return _build_llama_server_cuda(release_tag, work_dir)
-    return server_bin, server_bin.parent
+    return server_bin, lib_path
 
 
 def _download_qwen4_gguf(repo_id: str, quant: str, model_dir: Path) -> Path:
