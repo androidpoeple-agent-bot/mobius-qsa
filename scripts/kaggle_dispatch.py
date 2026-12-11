@@ -103,7 +103,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MANIFEST = {json.dumps(manifest, indent=2, ensure_ascii=False)}
+MANIFEST = json.loads({json.dumps(json.dumps(manifest, ensure_ascii=False))})
 
 
 def run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
