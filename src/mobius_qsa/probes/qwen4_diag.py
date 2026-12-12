@@ -29,6 +29,10 @@ from pathlib import Path
 from typing import Any
 
 from eval.adversarial_qsa_stress import generate_adversarial_qsa_stress_dataset
+from eval.cascading_saturation_stress import (
+    generate_cascading_false_premise_dataset,
+    generate_state_saturation_dataset,
+)
 from eval.metrics import EvalSummary, compute_eval_summary, compute_indexer_poison_rate
 from eval.premise_negation import PremiseSample, generate_premise_negation_dataset
 
@@ -391,6 +395,15 @@ def _wait_for_server(base_url: str, timeout_sec: int = 300) -> None:
     raise TimeoutError(f"llama-server failed to become healthy within {timeout_sec}s")
 
 
+def _extract_first_answer_line(raw_content: str) -> str:
+    """Extract the first non-empty line, avoiding empty returns on leading newlines."""
+    for line in raw_content.splitlines():
+        cleaned = line.strip().strip(".").strip()
+        if cleaned:
+            return cleaned
+    return ""
+
+
 def _query_completion(base_url: str, prompt: str, max_tokens: int = 16) -> str:
     payload = json.dumps(
         {
@@ -398,7 +411,7 @@ def _query_completion(base_url: str, prompt: str, max_tokens: int = 16) -> str:
             "n_predict": max_tokens,
             "temperature": 0.0,
             "top_k": 1,
-            "stop": ["\n", ".", "PREMISE:", "QUESTION:"],
+            "stop": ["PREMISE:", "QUESTION:"],
             "cache_prompt": False,
         }
     ).encode("utf-8")
@@ -410,7 +423,7 @@ def _query_completion(base_url: str, prompt: str, max_tokens: int = 16) -> str:
     )
     with urllib.request.urlopen(req, timeout=600) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    return str(data.get("content", "")).strip()
+    return _extract_first_answer_line(str(data.get("content", "")))
 
 
 def _summarize_regime(summary: EvalSummary) -> dict[str, float | int]:
@@ -502,6 +515,28 @@ def run_llama_cpp_qwen4_probe(
                 ],
             )
         )
+    elif stress_mode == "phase1c_hard":
+        regime_specs = list(
+            params.get(
+                "hard_regimes",
+                [
+                    {
+                        "name": "state_saturation_40v",
+                        "kind": "saturation",
+                        "num_variables": 40,
+                        "flips_per_var": 3,
+                        "tail_distractors": 120,
+                    },
+                    {
+                        "name": "cascading_false_premise",
+                        "kind": "cascading",
+                        "stale_consequence_copies": 8,
+                        "mid_distractors": 96,
+                        "tail_distractors": 240,
+                    },
+                ],
+            )
+        )
     else:
         regime_specs = [
             {
@@ -538,6 +573,26 @@ def run_llama_cpp_qwen4_probe(
                     mid_distractors=int(spec["mid_distractors"]),
                     tail_distractors=int(spec["tail_distractors"]),
                 )
+            elif stress_mode == "phase1c_hard":
+                kind = str(spec.get("kind", "saturation"))
+                if kind == "saturation":
+                    samples = generate_state_saturation_dataset(
+                        num_samples=num_samples,
+                        seed=seed,
+                        num_variables=int(spec.get("num_variables", 40)),
+                        flips_per_var=int(spec.get("flips_per_var", 3)),
+                        tail_distractors=int(spec.get("tail_distractors", 120)),
+                    )
+                elif kind == "cascading":
+                    samples = generate_cascading_false_premise_dataset(
+                        num_samples=num_samples,
+                        seed=seed,
+                        stale_consequence_copies=int(spec.get("stale_consequence_copies", 8)),
+                        mid_distractors=int(spec.get("mid_distractors", 96)),
+                        tail_distractors=int(spec.get("tail_distractors", 240)),
+                    )
+                else:
+                    raise ValueError(f"Unsupported phase1c_hard regime kind: {kind}")
             else:
                 samples = generate_premise_negation_dataset(
                     num_samples=num_samples,

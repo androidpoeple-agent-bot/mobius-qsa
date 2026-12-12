@@ -1,0 +1,32 @@
+run_id: phase1c-qwen4-hard-v1
+phase: phase1_diagnosis
+variant: qwen4_35b_a3b_phase1c_hard
+kaggle_slug: tinacherry/mobius-qsa-phase1c-hard
+title: "mobius-qsa-phase1c-hard"
+entrypoint: mobius_qsa.probes.qwen4_diag
+is_private: true
+enable_gpu: true
+machine_shape: "NvidiaTeslaT4"
+enable_internet: true
+seed: 42
+params:
+  backend: "llama_cpp_gguf"
+  stress_mode: "phase1c_hard"
+  model_id: "Qwen/Qwen4-35B-A3B"
+  gguf_repo: "unsloth/Qwen4-35B-A3B-GGUF"
+  llama_cpp_release: "b13171"
+  offload_ngram_to_host: true
+  ctx_size: 24576
+  num_samples: 12
+  hard_regimes:
+    - name: "state_saturation_40v"
+      kind: "saturation"
+      num_variables: 40
+      flips_per_var: 3
+      tail_distractors: 120
+    - name: "cascading_false_premise"
+      kind: "cascading"
+      stale_consequence_copies: 8
+      mid_distractors: 96
+      tail_distractors: 240
+  run_oracle_suppression: true

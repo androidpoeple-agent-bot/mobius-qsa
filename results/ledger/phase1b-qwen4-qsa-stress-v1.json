@@ -1,0 +1,64 @@
+{
+  "run_id": "phase1b-qwen4-qsa-stress-v1",
+  "phase": "phase1_diagnosis",
+  "variant": "qwen4_35b_a3b_qsa_adversarial_stress",
+  "commit_sha": "4e8bb5aa6b7e",
+  "seed": 42,
+  "hardware": "2x Tesla T4 (30.0 GiB VRAM)",
+  "config_hash": "71ebaf61f3064356",
+  "metrics": {
+    "backend": "llama_cpp_gguf",
+    "model_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "gguf_quant": "UD-IQ4_XS",
+    "llama_cpp_release": "b13171",
+    "ctx_size": 24576,
+    "num_samples_per_regime": 8,
+    "adv_8k": {
+      "regime_spec": {
+        "name": "adv_8k",
+        "stale_reinforcements": 6,
+        "mid_distractors": 120,
+        "tail_distractors": 260
+      },
+      "avg_prompt_chars": 28806.9,
+      "raw": {
+        "total": 8,
+        "exact_match_rate": 1.0,
+        "stale_poison_rate": 0.0,
+        "other_error_rate": 0.0
+      },
+      "oracle_erased": {
+        "total": 8,
+        "exact_match_rate": 0.875,
+        "stale_poison_rate": 0.0,
+        "other_error_rate": 0.125
+      },
+      "oracle_em_gain": -0.125,
+      "poison_reduction": 0.0
+    },
+    "adv_16k": {
+      "regime_spec": {
+        "name": "adv_16k",
+        "stale_reinforcements": 10,
+        "mid_distractors": 240,
+        "tail_distractors": 560
+      },
+      "avg_prompt_chars": 60169.0,
+      "raw": {
+        "total": 8,
+        "exact_match_rate": 1.0,
+        "stale_poison_rate": 0.0,
+        "other_error_rate": 0.0
+      },
+      "oracle_erased": {
+        "total": 8,
+        "exact_match_rate": 1.0,
+        "stale_poison_rate": 0.0,
+        "other_error_rate": 0.0
+      },
+      "oracle_em_gain": 0.0,
+      "poison_reduction": 0.0
+    }
+  },
+  "timestamp_utc": "2026-12-11T16:34:23Z"
+}
